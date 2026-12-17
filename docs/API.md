@@ -1,4 +1,4 @@
-# EduSphere API Reference (v3.0.0)
+# EduSphere API Reference (v3.0.1)
 
 Base URL: same origin as the app, e.g. `http://127.0.0.1:5000`.
 All responses are JSON unless noted (PDF/CSV downloads). Errors return
