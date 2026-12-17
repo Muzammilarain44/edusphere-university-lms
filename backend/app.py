@@ -4,7 +4,7 @@ Flask REST API + SQLite. No paid services. Auth: HMAC-signed tokens (stdlib),
 passwords hashed with Werkzeug (PBKDF2). RBAC enforced server-side on every route.
 Run:  pip install -r requirements.txt && python app.py   -> http://localhost:5000
 """
-import os, sqlite3, json, hmac, hashlib, base64, time, csv, io, re, uuid
+import os, sqlite3, json, hmac, hashlib, base64, time, csv, io, re, uuid, logging, sys
 from functools import wraps
 from datetime import datetime, date, timedelta, timezone
 from flask import Flask, request, jsonify, g, send_from_directory, Response, abort
@@ -22,6 +22,11 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 SECRET = os.environ.get("EDUSPHERE_SECRET", "dev-secret-change-in-production")
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+# Log to stderr so the host (Render/Docker) captures startup + error logs.
+logging.basicConfig(level=logging.INFO, stream=sys.stderr,
+                    format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("edusphere")
+STARTED_AT = time.time()
 from werkzeug.middleware.proxy_fix import ProxyFix
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 # CORS: the shipped frontend is same-origin, so cross-origin API access is
@@ -30,10 +35,17 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 CORS_ORIGIN = os.environ.get("EDUSPHERE_CORS_ORIGIN", "").strip()
 
 # ---------------------------------------------------------------- DB helpers
+def connect_db():
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=30000")   # wait instead of "database is locked"
+    conn.execute("PRAGMA journal_mode=WAL")     # readers don't block the writer
+    conn.execute("PRAGMA synchronous=NORMAL")
+    return conn
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH); g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys=ON")
+        g.db = connect_db()
     return g.db
 @app.after_request
 def cross_device_headers(resp):
@@ -1508,7 +1520,7 @@ def system_status():
     uploads = [f for f in os.listdir(uploads_dir) if not f.startswith(".")] \
         if os.path.isdir(uploads_dir) else []
     return jsonify(
-        version="3.0.1", server_time=now(),
+        version="3.0.2", server_time=now(),
         database_bytes=os.path.getsize(DB_PATH) if os.path.exists(DB_PATH) else 0,
         upload_files=len(uploads),
         upload_bytes=sum(os.path.getsize(os.path.join(uploads_dir, f)) for f in uploads),
@@ -1561,7 +1573,20 @@ def toggle_bookmark(cid):
     return jsonify(bookmarked=True, message="Bookmarked 🔖")
 
 @app.get("/api/health")
-def health(): return jsonify(status="ok", service="EduSphere API", version="3.0.1", time=now())
+def health():
+    """Liveness + readiness: verifies the DB answers, so the host's health
+    check fails (and restarts/alerts) if storage is broken, instead of
+    reporting ok while every data request errors."""
+    try:
+        db().execute("SELECT 1").fetchone()
+        db_status = "ok"
+    except Exception:
+        log.exception("health check: database unavailable")
+        return jsonify(status="error", service="EduSphere API", version="3.0.2",
+                       database="unavailable", time=now()), 503
+    return jsonify(status="ok", service="EduSphere API", version="3.0.2",
+                   database=db_status, uptime_seconds=int(time.time() - STARTED_AT),
+                   time=now())
 @app.get("/api/docs")
 def api_docs():
     return jsonify(name="EduSphere API", auth="Bearer token from POST /api/auth/login",
@@ -1573,6 +1598,15 @@ def api_docs():
                    "POST /api/attendance/bulk", "POST /api/lessons/<id>/complete", "GET /api/my/progress",
                    "POST /api/upload", "GET /api/my/transcript.pdf", "GET /api/reports/gradebook.csv", "GET /api/admin/backup", "GET /api/certificates/<id>/pdf", "GET /api/reports/summary|export?format=csv|pdf"],
         resources=sorted(RES.keys()))
+@app.errorhandler(500)
+def internal_error(err):
+    log.exception("unhandled server error on %s %s", request.method, request.path)
+    if request.path.startswith("/api/"):
+        return jsonify(error="Internal server error. Please try again."), 500
+    return send_from_directory(app.static_folder, "index.html"), 500
+@app.errorhandler(413)
+def too_large(_):
+    return jsonify(error="File too large (max 25 MB)."), 413
 @app.errorhandler(404)
 def not_found(_):
     if request.path.startswith("/api/"): return jsonify(error="Not found"), 404
@@ -1582,7 +1616,7 @@ def index(): return send_from_directory(app.static_folder, "index.html")
 
 # ---------------------------------------------------------------- Seed
 def seed():
-    conn = sqlite3.connect(DB_PATH); conn.row_factory = sqlite3.Row
+    conn = connect_db()
     conn.executescript(SCHEMA)
     for ddl in ("ALTER TABLE lesson_progress ADD COLUMN completed_at TEXT",
                 "ALTER TABLE users ADD COLUMN leaderboard_opt_out INTEGER DEFAULT 0",
@@ -1710,7 +1744,12 @@ def seed():
     cur.execute("INSERT INTO audit_logs(user_id,action,entity,details) VALUES(1,'seed','system','Demo data created')")
     conn.commit(); conn.close()
 
-seed()
+try:
+    seed()
+    log.info("EduSphere ready: db=%s uploads=%s", DB_PATH, UPLOAD_DIR)
+except Exception:
+    log.exception("FATAL: database initialization/seed failed (db=%s)", DB_PATH)
+    raise
 if SECRET == "dev-secret-change-in-production":
     print("WARNING: using the default EDUSPHERE_SECRET — set a long random "
           "EDUSPHERE_SECRET environment variable before deploying publicly.")
