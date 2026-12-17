@@ -1,6 +1,6 @@
 /* EduSphere service worker: cache the app shell for fast repeat loads and
    installability. API calls are NEVER cached (live data + auth stay fresh). */
-const CACHE = 'edusphere-v1';
+const CACHE = 'edusphere-v3.0.2';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/manifest.webmanifest',
     '/icons/icon-192.png', '/icons/icon-512.png'])).then(() => self.skipWaiting()));
