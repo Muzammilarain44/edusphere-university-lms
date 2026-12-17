@@ -216,7 +216,7 @@ def test_gpa_and_at_risk():
     assert c.get("/api/reports/at-risk", headers=STUDENT).status_code == 403
 
 def test_version_and_upload_roundtrip():
-    assert c.get("/api/health").json["version"] == "3.0.1"
+    assert c.get("/api/health").json["version"] == "3.0.2"
     import io
     r = c.post("/api/upload", data={"file": (io.BytesIO(b"%PDF-fake"), "report.pdf")},
                content_type="multipart/form-data", headers=STUDENT)
@@ -354,7 +354,7 @@ def test_leaderboard():
 
 def test_system_status():
     d = c.get("/api/admin/system", headers=ADMIN).json
-    assert d["version"] == "3.0.1" and d["database_bytes"] > 0
+    assert d["version"] == "3.0.2" and d["database_bytes"] > 0
     assert d["counts"]["users"] >= 16 and d["counts"]["courses"] >= 8
     assert isinstance(d["secret_is_default"], bool)
     assert c.get("/api/admin/system", headers=STUDENT).status_code == 403
@@ -450,7 +450,7 @@ def test_app_footer():
     import pathlib
     src = (pathlib.Path(__file__).parent.parent / "frontend/src/App.jsx").read_text()
     assert "EduSphere University LMS{version" in src and "/api/health" in src
-    assert c.get("/api/health").json["version"] == "3.0.1"
+    assert c.get("/api/health").json["version"] == "3.0.2"
 
 def test_back_to_top():
     import pathlib
@@ -472,3 +472,16 @@ def test_deployment_security_hardening():
     assert "EDUSPHERE_CORS_ORIGIN" in src and "ProxyFix" in src
     assert "EDUSPHERE_UPLOADS" in src and "EDUSPHERE_ADMIN_PASSWORD" in src
     assert (root / "render.yaml").exists() and (root / "Dockerfile").exists()
+
+def test_stability_health_and_logging():
+    import pathlib
+    root = pathlib.Path(__file__).parent.parent
+    src = (root / "backend/app.py").read_text()
+    r = c.get("/api/health")
+    body = r.get_json()
+    assert r.status_code == 200 and body["database"] == "ok"
+    assert isinstance(body["uptime_seconds"], int)
+    assert "busy_timeout" in src and "journal_mode=WAL" in src
+    assert "errorhandler(500)" in src and "log.exception" in src
+    gun = (root / "backend/gunicorn.conf.py").read_text()
+    assert "graceful_timeout" in gun and "max_requests" in gun and "0.0.0.0" in gun
