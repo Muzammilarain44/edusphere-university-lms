@@ -1,5 +1,16 @@
 # EduSphere Changelog
 
+## 3.0.1 — deployment readiness audit
+- CORS is now opt-in via EDUSPHERE_CORS_ORIGIN (was wildcard); added
+  X-Frame-Options, Permissions-Policy, and HSTS behind HTTPS (ProxyFix).
+- EDUSPHERE_UPLOADS env var; DB/upload parent folders auto-created for
+  persistent-disk deployments.
+- Demo account passwords overridable via EDUSPHERE_ADMIN_PASSWORD /
+  EDUSPHERE_TEACHER_PASSWORD / EDUSPHERE_STUDENT_PASSWORD on a fresh DB.
+- Fixed DEBUG=0 enabling debug mode. Dockerfile: non-root user +
+  healthcheck. docker-compose persists only the data volume (was mounting
+  over the whole backend). render.yaml documents ephemeral-disk limits.
+
 ## 3.0.0 — final release
 - Back-to-top button; full audit (no TODOs/placeholders/debug leftovers,
   no duplicate project files; PWA assets intentionally mirrored in

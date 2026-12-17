@@ -3,9 +3,14 @@ services:
     build: .
     ports: ["5000:5000"]
     environment:
-      EDUSPHERE_SECRET: ${EDUSPHERE_SECRET:-change-me-in-production}
+      # Replace with a long random value before any public deployment.
+      EDUSPHERE_SECRET: "change-me-to-a-long-random-value"
+      EDUSPHERE_DB: "/app/data/edusphere.db"
+      EDUSPHERE_UPLOADS: "/app/data/uploads"
     volumes:
-      - edusphere-data:/app/backend
+      # Only the data directory is persisted — mounting over the whole
+      # backend would hide code updates on rebuild.
+      - edusphere-data:/app/data
     restart: unless-stopped
 volumes:
   edusphere-data:

@@ -33,7 +33,7 @@ Change these passwords before any real deployment (Profile → Change password).
   English/Urdu (RTL), text-size accessibility, offline awareness, keyboard
   shortcuts, in-app Help.
 - **Operations**: CSV bulk user import, database backup/restore, system status,
-  audit logs, download-my-data export, **42 automated tests** + 19-check smoke
+  audit logs, download-my-data export, **43 automated tests** + 19-check smoke
   test, Docker/Render/CI configs. See `CHANGELOG.md` for the full history.
 
 **Final testing/deployment:** see `docs/FINAL_CHECKLIST.md` for the Android
@@ -245,20 +245,50 @@ Use the **🌙 Dark / ☀️ Light** toggle in the top bar — the choice is rem
 on that device and defaults to your system preference. The Notifications
 button shows a red badge with your unread count on every screen size.
 
-## Deployment readiness
+## Deployment readiness — free online deployment (no laptop needed)
 
-`render.yaml` (Render free tier), `docker-compose.yml` + `Dockerfile`,
-`backend/gunicorn.conf.py` (1 worker × 8 threads, tuned for SQLite) and a
-GitHub Actions workflow (`.github/workflows/ci.yml`) that runs the API tests
-and the frontend build on every push are included. Set `EDUSPHERE_SECRET`
-before going public; see `docs/DEPLOYMENT.md` for the persistent-storage
-caveat on free tiers.
+Repository: <https://github.com/Muzammilarain44/edusphere-university-lms>
+
+**Option 1 — Render free tier (recommended public demo, uses `render.yaml`):**
+
+1. Create a free account at <https://render.com> and sign in with GitHub.
+2. **New → Blueprint**, select the `edusphere-university-lms` repository.
+   Render reads `render.yaml` automatically (free plan, health check
+   `/api/health`, `EDUSPHERE_SECRET` generated for you).
+3. Click **Apply / Create** and wait for the first deploy to finish.
+4. Open the `https://edusphere-….onrender.com` URL Render gives you.
+   HTTPS is included, so the installable PWA works fully.
+5. Sign in with a demo account (above). Free instances sleep when idle,
+   so the first visit after a break can take ~30–60 seconds to wake.
+
+> **Persistence warning (important):** Render's free disk is ephemeral.
+> The SQLite database and uploaded files reset to the seeded demo data
+> whenever the instance restarts or redeploys. That is ideal for a public
+> demo, but do **not** store real university data there. For permanent
+> data use a persistent disk/volume and set `EDUSPHERE_DB` +
+> `EDUSPHERE_UPLOADS` to paths on it (see `docs/DEPLOYMENT.md`), or
+> PythonAnywhere free tier where the SQLite file persists.
+
+**Option 2 — Docker anywhere:** `docker compose up -d --build` (data is
+kept in the `edusphere-data` volume; set a real `EDUSPHERE_SECRET` first).
+
+**Environment variables:** `EDUSPHERE_SECRET` (required publicly),
+`PORT`, `EDUSPHERE_DB`, `EDUSPHERE_UPLOADS`,
+`EDUSPHERE_ADMIN_PASSWORD` / `EDUSPHERE_TEACHER_PASSWORD` /
+`EDUSPHERE_STUDENT_PASSWORD` (replace demo passwords on a fresh database),
+`EDUSPHERE_CORS_ORIGIN` (only if another site must call the API).
+See `.env.example` and `docs/DEPLOYMENT.md`.
+
+**Demo-account safety:** the demo passwords are public by design for the
+live demo. Before using EduSphere with real users, override them with the
+environment variables above or change them in Profile, and remove demo
+accounts you do not need (Admin → Users).
 
 ## Testing
 
 ```bash
 pip install pytest
-python -m pytest tests -q     # 6 tests, uses a throwaway database
+python -m pytest tests -q     # 43 tests, uses a throwaway database
 ```
 
 ## Documentation
