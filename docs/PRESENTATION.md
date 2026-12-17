@@ -20,7 +20,7 @@ single Python process, with no paid services.
 7. **Admin experience** — university structure, CSV bulk import, reports,
    settings, audit logs, one-click backup.
 8. **Security & quality** — hashed passwords, signed tokens, role + row-level
-   access control, login throttling, upload whitelist, 43 automated tests,
+   access control, login throttling, upload whitelist, 44 automated tests,
    smoke-test script, CI.
 9. **Demo** — live walkthrough (script below).
 10. **Future work** — email notifications, PostgreSQL for multi-server scale,

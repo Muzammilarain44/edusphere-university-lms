@@ -51,3 +51,23 @@ frontend need no changes.
 ```bash
 cd frontend && npm install && npm run build   # outputs to backend/static
 ```
+
+## Cold starts vs crashes (Render free tier)
+
+- **Normal cold start:** free instances spin down after ~15 minutes without
+  traffic. The next request wakes the instance and can take ~50 seconds;
+  the page may look blank meanwhile. This is a platform limit, not an app
+  crash. The frontend now waits up to 90s and retries GETs once, with a
+  clear message instead of hanging. Do not use artificial traffic to try
+  to defeat free-tier inactivity limits.
+- **Actual crash:** repeated 502/503 after the instance should be awake, or
+  deploys failing. Check Render Dashboard → your service → **Logs**: the
+  app logs startup (`EduSphere ready: db=...`), seed failures, and
+  unhandled errors with tracebacks to stderr.
+- **Health check:** Render polls `/api/health` (set in `render.yaml`). It
+  returns 200 only if the database answers, otherwise 503 with
+  `database: unavailable`. It also reports version and uptime, which makes
+  restarts visible.
+- **Data loss:** free-tier disks are ephemeral; the SQLite DB and uploads
+  reset to seeded demo data on restart/redeploy. Use a persistent disk or
+  another host for real data (see above).
