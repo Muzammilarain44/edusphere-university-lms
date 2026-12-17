@@ -13,10 +13,21 @@ from werkzeug.utils import secure_filename
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("EDUSPHERE_DB", os.path.join(BASE, "edusphere.db"))
-UPLOAD_DIR = os.path.join(BASE, "uploads"); os.makedirs(UPLOAD_DIR, exist_ok=True)
+UPLOAD_DIR = os.environ.get("EDUSPHERE_UPLOADS", os.path.join(BASE, "uploads"))
+# Persistent-disk deployments (e.g. EDUSPHERE_DB=/var/data/edusphere.db,
+# EDUSPHERE_UPLOADS=/var/data/uploads) may point at folders that do not
+# exist yet on first boot — create them instead of crashing.
+os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 SECRET = os.environ.get("EDUSPHERE_SECRET", "dev-secret-change-in-production")
 app = Flask(__name__, static_folder=os.path.join(BASE, "static"), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+# CORS: the shipped frontend is same-origin, so cross-origin API access is
+# opt-in. Set EDUSPHERE_CORS_ORIGIN to a specific origin (or * for a fully
+# public read/demo API) only if another website must call this API.
+CORS_ORIGIN = os.environ.get("EDUSPHERE_CORS_ORIGIN", "").strip()
 
 # ---------------------------------------------------------------- DB helpers
 def db():
@@ -29,12 +40,18 @@ def cross_device_headers(resp):
     """One central backend for every device/browser: CORS for API clients on
     other origins (auth is a Bearer token, not cookies), security headers,
     and long caching for the hashed static assets."""
-    if request.path.startswith("/api/"):
-        resp.headers["Access-Control-Allow-Origin"] = "*"
+    if CORS_ORIGIN and request.path.startswith("/api/"):
+        resp.headers["Access-Control-Allow-Origin"] = CORS_ORIGIN
         resp.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+        resp.headers["Vary"] = "Origin"
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.is_secure:  # behind the host's HTTPS (ProxyFix above)
+        resp.headers.setdefault("Strict-Transport-Security",
+                                "max-age=31536000; includeSubDomains")
     if "/assets/" in request.path:
         resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     if request.path in ("/sw.js", "/manifest.webmanifest", "/"):
@@ -1491,7 +1508,7 @@ def system_status():
     uploads = [f for f in os.listdir(uploads_dir) if not f.startswith(".")] \
         if os.path.isdir(uploads_dir) else []
     return jsonify(
-        version="3.0.0", server_time=now(),
+        version="3.0.1", server_time=now(),
         database_bytes=os.path.getsize(DB_PATH) if os.path.exists(DB_PATH) else 0,
         upload_files=len(uploads),
         upload_bytes=sum(os.path.getsize(os.path.join(uploads_dir, f)) for f in uploads),
@@ -1544,7 +1561,7 @@ def toggle_bookmark(cid):
     return jsonify(bookmarked=True, message="Bookmarked 🔖")
 
 @app.get("/api/health")
-def health(): return jsonify(status="ok", service="EduSphere API", version="3.0.0", time=now())
+def health(): return jsonify(status="ok", service="EduSphere API", version="3.0.1", time=now())
 @app.get("/api/docs")
 def api_docs():
     return jsonify(name="EduSphere API", auth="Bearer token from POST /api/auth/login",
@@ -1593,15 +1610,22 @@ def seed():
     cur.executemany("INSERT INTO semesters(name,number,session_id,start_date,end_date) VALUES(?,?,?,?,?)", [
         ("Fall 2026 - Semester 1",1,1,"2026-09-01","2027-01-15"),("Spring 2027 - Semester 2",2,1,"2027-02-01","2027-06-15"),
         ("Fall 2026 - Semester 5",5,1,"2026-09-01","2027-01-15")])
-    users = [("System Admin","admin@edusphere.edu",pw("Admin@123"),"admin",None,None,None),
-             ("Dr. Ali Raza","teacher@edusphere.edu",pw("Teacher@123"),"teacher",1,1,1),
-             ("Dr. Hina Shah","hina@edusphere.edu",pw("Teacher@123"),"teacher",2,2,1),
-             ("Dr. Omar Farooq","omar@edusphere.edu",pw("Teacher@123"),"teacher",3,3,1),
-             ("Ayesha Khan","student@edusphere.edu",pw("Student@123"),"student",1,1,1)]
+    # Demo passwords are for the public demo only. Override them on a real
+    # deployment (before first boot / on a fresh database) with
+    # EDUSPHERE_ADMIN_PASSWORD / EDUSPHERE_TEACHER_PASSWORD /
+    # EDUSPHERE_STUDENT_PASSWORD, or change them in Profile after login.
+    admin_pw = os.environ.get("EDUSPHERE_ADMIN_PASSWORD", "Admin@123")
+    teacher_pw = os.environ.get("EDUSPHERE_TEACHER_PASSWORD", "Teacher@123")
+    student_pw = os.environ.get("EDUSPHERE_STUDENT_PASSWORD", "Student@123")
+    users = [("System Admin","admin@edusphere.edu",pw(admin_pw),"admin",None,None,None),
+             ("Dr. Ali Raza","teacher@edusphere.edu",pw(teacher_pw),"teacher",1,1,1),
+             ("Dr. Hina Shah","hina@edusphere.edu",pw(teacher_pw),"teacher",2,2,1),
+             ("Dr. Omar Farooq","omar@edusphere.edu",pw(teacher_pw),"teacher",3,3,1),
+             ("Ayesha Khan","student@edusphere.edu",pw(student_pw),"student",1,1,1)]
     names = ["Bilal Ahmed","Fatima Noor","Usman Tariq","Zainab Ali","Hassan Raza","Maryam Asif","Ali Hamza",
              "Noor Fatima","Shahzaib Khan","Iqra Bibi","Danish Iqbal"]
     for i, n in enumerate(names, 2):
-        users.append((n, f"student{i}@edusphere.edu", pw("Student@123"), "student", 1+(i%3), 1+(i%3), 1))
+        users.append((n, f"student{i}@edusphere.edu", pw(student_pw), "student", 1+(i%3), 1+(i%3), 1))
     cur.executemany("INSERT INTO users(name,email,password_hash,role,department_id,program_id,semester_id) VALUES(?,?,?,?,?,?,?)", users)
     # ids: 1 admin, 2-4 teachers, 5-16 students
     courses = [
@@ -1691,4 +1715,4 @@ if SECRET == "dev-secret-change-in-production":
     print("WARNING: using the default EDUSPHERE_SECRET — set a long random "
           "EDUSPHERE_SECRET environment variable before deploying publicly.")
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=bool(os.environ.get("DEBUG")))
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), debug=os.environ.get("DEBUG", "").strip().lower() in ("1", "true", "yes"))
