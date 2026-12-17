@@ -1,5 +1,18 @@
 # EduSphere Changelog
 
+## 3.0.2 — Render production stability
+- /api/health now verifies the database and returns 503 if storage is
+  unavailable (plus uptime), so host health checks are meaningful.
+- SQLite: WAL mode, 30s busy timeout, synchronous=NORMAL — concurrent
+  threaded requests wait instead of failing with "database is locked".
+- Structured stderr logging (startup, seed failures, unhandled 500s);
+  JSON 500/413 responses for API clients instead of HTML error pages.
+- Gunicorn: gthread worker, graceful timeout, keepalive, periodic worker
+  recycling, preload, captured app output in host logs.
+- Frontend API calls: 90s timeout (cold-start friendly), one automatic
+  GET retry, clear "server waking up" error instead of hanging.
+- Service-worker cache version bumped so phones drop stale app shells.
+
 ## 3.0.1 — deployment readiness audit
 - CORS is now opt-in via EDUSPHERE_CORS_ORIGIN (was wildcard); added
   X-Frame-Options, Permissions-Policy, and HSTS behind HTTPS (ProxyFix).

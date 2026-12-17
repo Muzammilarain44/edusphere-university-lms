@@ -33,7 +33,7 @@ Change these passwords before any real deployment (Profile → Change password).
   English/Urdu (RTL), text-size accessibility, offline awareness, keyboard
   shortcuts, in-app Help.
 - **Operations**: CSV bulk user import, database backup/restore, system status,
-  audit logs, download-my-data export, **43 automated tests** + 19-check smoke
+  audit logs, download-my-data export, **44 automated tests** + 19-check smoke
   test, Docker/Render/CI configs. See `CHANGELOG.md` for the full history.
 
 **Final testing/deployment:** see `docs/FINAL_CHECKLIST.md` for the Android
@@ -288,7 +288,7 @@ accounts you do not need (Admin → Users).
 
 ```bash
 pip install pytest
-python -m pytest tests -q     # 43 tests, uses a throwaway database
+python -m pytest tests -q     # 44 tests, uses a throwaway database
 ```
 
 ## Documentation
