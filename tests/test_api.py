@@ -216,7 +216,7 @@ def test_gpa_and_at_risk():
     assert c.get("/api/reports/at-risk", headers=STUDENT).status_code == 403
 
 def test_version_and_upload_roundtrip():
-    assert c.get("/api/health").json["version"] == "3.0.0"
+    assert c.get("/api/health").json["version"] == "3.0.1"
     import io
     r = c.post("/api/upload", data={"file": (io.BytesIO(b"%PDF-fake"), "report.pdf")},
                content_type="multipart/form-data", headers=STUDENT)
@@ -354,7 +354,7 @@ def test_leaderboard():
 
 def test_system_status():
     d = c.get("/api/admin/system", headers=ADMIN).json
-    assert d["version"] == "3.0.0" and d["database_bytes"] > 0
+    assert d["version"] == "3.0.1" and d["database_bytes"] > 0
     assert d["counts"]["users"] >= 16 and d["counts"]["courses"] >= 8
     assert isinstance(d["secret_is_default"], bool)
     assert c.get("/api/admin/system", headers=STUDENT).status_code == 403
@@ -450,7 +450,7 @@ def test_app_footer():
     import pathlib
     src = (pathlib.Path(__file__).parent.parent / "frontend/src/App.jsx").read_text()
     assert "EduSphere University LMS{version" in src and "/api/health" in src
-    assert c.get("/api/health").json["version"] == "3.0.0"
+    assert c.get("/api/health").json["version"] == "3.0.1"
 
 def test_back_to_top():
     import pathlib
@@ -458,3 +458,17 @@ def test_back_to_top():
     src = (root / "frontend/src/App.jsx").read_text()
     css = (root / "frontend/src/styles.css").read_text()
     assert "Back to top" in src and "scrollY > 600" in src and ".to-top{" in css
+
+def test_deployment_security_hardening():
+    import pathlib
+    root = pathlib.Path(__file__).parent.parent
+    src = (root / "backend/app.py").read_text()
+    r = c.get("/api/health")
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert "camera=()" in r.headers.get("Permissions-Policy", "")
+    # CORS is opt-in now: no wildcard header by default
+    assert r.headers.get("Access-Control-Allow-Origin") is None
+    assert "EDUSPHERE_CORS_ORIGIN" in src and "ProxyFix" in src
+    assert "EDUSPHERE_UPLOADS" in src and "EDUSPHERE_ADMIN_PASSWORD" in src
+    assert (root / "render.yaml").exists() and (root / "Dockerfile").exists()
