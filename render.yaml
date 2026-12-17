@@ -1,0 +1,16 @@
+# Render (free tier) — one web service serving API + built frontend.
+# NOTE: free instances have an ephemeral disk; attach a persistent disk
+# (paid) or move to PostgreSQL before storing real university data.
+services:
+  - type: web
+    name: edusphere
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && gunicorn -c gunicorn.conf.py app:app
+    healthCheckPath: /api/health
+    envVars:
+      - key: EDUSPHERE_SECRET
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: "3.12.0"

@@ -1,0 +1,11 @@
+services:
+  edusphere:
+    build: .
+    ports: ["5000:5000"]
+    environment:
+      EDUSPHERE_SECRET: ${EDUSPHERE_SECRET:-change-me-in-production}
+    volumes:
+      - edusphere-data:/app/backend
+    restart: unless-stopped
+volumes:
+  edusphere-data:
