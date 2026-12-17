@@ -4,10 +4,26 @@ import React, {useEffect, useRef, useState, useCallback} from 'react';
 /* ---------------- API layer ---------------- */
 const api = {
   token: () => localStorage.getItem('edusphere_token'),
-  async call(path, opts = {}) {
-    const res = await fetch('/api' + path, {...opts, headers: {
-      'Content-Type': 'application/json',
-      ...(this.token() ? {Authorization: 'Bearer ' + this.token()} : {}), ...(opts.headers || {})}});
+  async call(path, opts = {}, retry = true) {
+    // Generous timeout: a sleeping free-tier server can take ~50s to wake.
+    // One automatic retry for GETs covers transient network/cold-start drops
+    // instead of leaving the user on a blank or stuck screen.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 90000);
+    let res;
+    try {
+      res = await fetch('/api' + path, {...opts, signal: ctrl.signal, headers: {
+        'Content-Type': 'application/json',
+        ...(this.token() ? {Authorization: 'Bearer ' + this.token()} : {}), ...(opts.headers || {})}});
+    } catch (e) {
+      clearTimeout(timer);
+      if (retry && (!opts.method || opts.method === 'GET')) {
+        await new Promise(r => setTimeout(r, 3000));
+        return api.call(path, opts, false);
+      }
+      throw new Error('Cannot reach the server. It may be waking up — please wait a few seconds and try again.');
+    }
+    clearTimeout(timer);
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && this.token()) {  // expired session -> back to login
       localStorage.removeItem('edusphere_token'); window.location.reload(); }
